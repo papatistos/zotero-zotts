@@ -180,6 +180,12 @@ async function getReaderPdfDocument(reader: ReaderInstance): Promise<_ZoteroType
     return pdfView._iframeWindow?.PDFViewerApplication?.pdfDocument || null
 }
 
+const PAGE_TEXT_BATCH_SIZE = 4
+
+function yieldToEventLoop(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 async function getPdfPageText(
     pdfDocument: _ZoteroTypes.Reader.PDFDocumentProxy,
     pageIndex: number
@@ -219,13 +225,24 @@ async function getSelectedTextToEndFromPdf(
             }
         }
 
-        const remainingPageIndexes = Array.from(
-            { length: Math.max(0, pdfDocument.numPages - startPageIndex - 1) },
-            (_, index) => startPageIndex + index + 1
-        )
-        const remainingPages = await Promise.all(
-            remainingPageIndexes.map((pageIndex) => getPdfPageText(pdfDocument, pageIndex))
-        )
+        // Extract a few pages at a time and yield between batches. Requesting
+        // every remaining page at once floods the reader's PDF.js worker, so
+        // the reader cannot render while a long book is extracted, and on large
+        // books Zotero shows its "script stopped responding" warning.
+        const remainingPages: string[] = []
+        for (
+            let batchStart = startPageIndex + 1;
+            batchStart < pdfDocument.numPages;
+            batchStart += PAGE_TEXT_BATCH_SIZE
+        ) {
+            const batchEnd = Math.min(batchStart + PAGE_TEXT_BATCH_SIZE, pdfDocument.numPages)
+            const batch: Promise<string>[] = []
+            for (let pageIndex = batchStart; pageIndex < batchEnd; pageIndex++) {
+                batch.push(getPdfPageText(pdfDocument, pageIndex))
+            }
+            remainingPages.push(...await Promise.all(batch))
+            await yieldToEventLoop()
+        }
 
         return {
             text: [startPageText.slice(startMatch.index), ...remainingPages]

@@ -28,3 +28,25 @@ test("toolbar Play passes the event reader to the speech hook", () => {
     assert.equal(calls[0][0], undefined);
     assert.equal(calls[0][1], reader);
 });
+test("read-to-end extracts PDF pages in small batches and yields between them", async () => {
+    let active = 0, maxActive = 0, yields = 0;
+    const pdfDocument = {numPages: 40, async getPage(n) {
+        return {async getTextContent() {
+            active++; maxActive = Math.max(maxActive, active);
+            await new Promise(resolve => setImmediate(resolve));
+            active--;
+            return {items: [{str: n === 1 ? "before Start here" : "page " + n}]};
+        }};
+    }};
+    const reader = {type: "pdf", _internalReader: {_annotationManager: {_annotations: []},
+        _primaryView: {initializedPromise: Promise.resolve(), _iframeWindow: {PDFViewerApplication: {pdfDocument}}}}};
+    const utils = load("src/modules/utils/readerUtils.ts", {
+        "./notify": {notifyGeneric() {}}, "./locale": {getString: s => s}, "./prefs": prefs({}),
+    }, {ztoolkit: {log() {}, Reader: {getSelectedText: () => "Start here"}},
+        setTimeout(fn, ms) { yields++; return setTimeout(fn, ms); }});
+    const text = await utils.getSelectedTextToEnd(reader, {position: {pageIndex: 0}});
+    assert.ok(text.startsWith("Start here\n\npage 2\n\npage 3"));
+    assert.ok(text.endsWith("page 40"));
+    assert.ok(maxActive <= 4, "at most four pages are extracted at once, saw " + maxActive);
+    assert.ok(yields >= 9, "extraction yields to the event loop between batches, saw " + yields);
+});
