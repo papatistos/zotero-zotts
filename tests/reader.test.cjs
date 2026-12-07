@@ -8,6 +8,7 @@ test("detached Play reads its reader rather than a library tab", async () => {
         ".": {checkStatus: () => true}, "../utils/locale": {},
         "../utils/prefs": prefs({}), "../utils/text": {preprocessText: s => s}, "../utils/notify": {},
         "../utils/readerUtils": {getSelectedAnnotations(r) {assert.equal(r, reader); return [];}, getFullText: async r => {assert.equal(r, reader); return "detached text";}},
+        "../languageVoices": {getItemLanguage: () => "", getReaderLanguage: () => "", resolveLanguageVoice: () => null},
     }, {Zotero_Tabs: {selectedType: "library"}, Zotero: {getActiveZoteroPane() {throw Error("Wrong library context");}}, ztoolkit: {Reader: {getSelectedText: () => ""}}, addon: {data: {tts: {state: "idle", current: "azure", engines: {azure: {speak: t => spoken.push(t)}}}}}});
     hooks.speakOrResume(undefined, reader);
     await new Promise(resolve => setImmediate(resolve));

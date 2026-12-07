@@ -2,6 +2,13 @@ import { config, repository } from "../../package.json"
 import { getString } from "./utils/locale";
 import { getPref, setPref } from "./utils/prefs";
 import { addFavourite, removeFavourite } from "./favourites";
+import {
+    findPreferredVoiceForEngineLanguage,
+    getLanguageVoices,
+    removeLanguageVoice,
+    setLanguageVoice,
+    suggestLanguageForCurrentEngine,
+} from "./languageVoices";
 
 // Azure voices cache (in-memory, cleared on reload)
 let azureVoicesCache: any[] | null = null;
@@ -238,6 +245,8 @@ function prefsRefreshHook(type: string, doc: Document) {
             setSubsTextareaWarning(doc)
             setSubsCiteOverall(doc)
             refreshFavesList(doc)
+            refreshLanguageVoicesList(doc)
+            syncLanguageVoiceSuggestion(doc)
             updateTestVoiceButtons(doc)
         },10)
     } else if (type === "engine-change") {
@@ -276,6 +285,10 @@ function prefsRefreshHook(type: string, doc: Document) {
         addNewFavourite(doc)
     } else if (type === "faves-remove-voice") {
         removeSelectedFavourite(doc)
+    } else if (type === "langVoices-set") {
+        setCurrentLanguageVoice(doc)
+    } else if (type === "langVoices-remove") {
+        removeSelectedLanguageVoice(doc)
     }
 }
 
@@ -298,6 +311,7 @@ function handleEngineChange(doc: Document): void {
         }
         
         addon.data.tts.current = selectedEngine;
+        syncLanguageVoiceSuggestion(doc, true);
     }
 }
 
@@ -444,7 +458,8 @@ function handleAzureLanguageChange(doc: Document): void {
 
     // If we have cache, populate voices for the new language
     if (azureVoicesCache && language) {
-        populateAzureVoices(doc, azureVoicesCache, language);
+        populateAzureVoices(doc, azureVoicesCache, language, true);
+        syncLanguageVoiceSuggestion(doc, true);
         updateTestVoiceButtons(doc);
     }
 }
@@ -540,7 +555,7 @@ function populateAzureLanguages(doc: Document, voices: any[]): void {
     }
 }
 
-function populateAzureVoices(doc: Document, voices: any[], language: string): void {
+function populateAzureVoices(doc: Document, voices: any[], language: string, syncPrefOnMismatch: boolean = false): void {
     const voiceMenu = doc.getElementById("azure-voice") as unknown as XULMenuListElement;
     const voicePopup = doc.getElementById("azure-voice-popup");
 
@@ -570,6 +585,15 @@ function populateAzureVoices(doc: Document, voices: any[], language: string): vo
     const currentVoice = getPref("azure.voice") as string;
     if (currentVoice && voiceList.includes(currentVoice)) {
         voiceMenu.value = currentVoice;
+    } else if (syncPrefOnMismatch) {
+        const preferred = findPreferredVoiceForEngineLanguage("azure", language);
+        if (preferred && voiceList.includes(preferred)) {
+            voiceMenu.value = preferred;
+            setPref("azure.voice", preferred);
+        } else {
+            voiceMenu.selectedIndex = -1;
+            setPref("azure.voice", "");
+        }
     } else {
         // Value not in list, show empty but don't modify pref
         voiceMenu.selectedIndex = -1;
@@ -649,7 +673,8 @@ function handleGoogleLanguageChange(doc: Document): void {
     const languageMenu = doc.getElementById("google-language") as unknown as XULMenuListElement;
     const language = languageMenu?.value;
     if (googleVoicesCache && language) {
-        populateGoogleVoices(doc, googleVoicesCache, language);
+        populateGoogleVoices(doc, googleVoicesCache, language, true);
+        syncLanguageVoiceSuggestion(doc, true);
         updateTestVoiceButtons(doc);
     }
 }
@@ -711,11 +736,27 @@ function populateGoogleLanguages(doc: Document, voices: any[]): void {
     }
 }
 
-function populateGoogleVoices(doc: Document, voices: any[], language: string): void {
+function populateGoogleVoices(doc: Document, voices: any[], language: string, syncPrefOnMismatch: boolean = false): void {
     const googleModule = addon.data.tts.engines["google"]?.extras;
-    if (googleModule?.filterVoicesByLanguage) {
-        fillMenu(doc, "google-voice", googleModule.filterVoicesByLanguage(voices, language), getPref("google.voice") as string);
+    if (!googleModule?.filterVoicesByLanguage) {
+        return;
     }
+    const voiceList: string[] = googleModule.filterVoicesByLanguage(voices, language);
+    const currentVoice = getPref("google.voice") as string;
+    let selected = currentVoice;
+
+    if (syncPrefOnMismatch && (!currentVoice || !voiceList.includes(currentVoice))) {
+        const preferred = findPreferredVoiceForEngineLanguage("google", language);
+        if (preferred && voiceList.includes(preferred)) {
+            selected = preferred;
+            setPref("google.voice", preferred);
+        } else {
+            selected = "";
+            setPref("google.voice", "");
+        }
+    }
+
+    fillMenu(doc, "google-voice", voiceList, selected);
 }
 
 function setGoogleControlsLocked(doc: Document, locked: boolean): void {
@@ -1306,6 +1347,80 @@ function refreshFavesList(doc: Document) {
     // thanks to https://stackoverflow.com/a/65413839/7416433 for the heads up
     favesListElement.replaceChildren(...newFaves)
 
+}
+
+let lastSuggestedLanguage: string = "";
+
+function syncLanguageVoiceSuggestion(doc: Document, forceWhenSuggested: boolean = false): void {
+    const input = doc.getElementById("langVoices-language") as HTMLInputElement | null;
+    if (!input) {
+        return;
+    }
+    const suggestion = suggestLanguageForCurrentEngine();
+    if (!suggestion) {
+        return;
+    }
+    const currentValue = (input.value || "").trim();
+    if (!currentValue || (forceWhenSuggested && currentValue === lastSuggestedLanguage)) {
+        input.value = suggestion;
+        lastSuggestedLanguage = suggestion;
+    }
+}
+
+function setCurrentLanguageVoice(doc: Document): void {
+    const input = doc.getElementById("langVoices-language") as HTMLInputElement | null;
+    const rawLang = (input?.value || "").trim() || suggestLanguageForCurrentEngine();
+    if (!rawLang) {
+        return;
+    }
+    const savedKey = setLanguageVoice(rawLang);
+    if (savedKey) {
+        if (input) {
+            input.value = savedKey;
+            lastSuggestedLanguage = savedKey;
+        }
+        refreshLanguageVoicesList(doc);
+    }
+}
+
+function removeSelectedLanguageVoice(doc: Document): void {
+    const list = doc.getElementById("langVoices-list") as HTMLSelectElement | null;
+    const selected = list?.selectedOptions;
+    if (!selected || selected.length === 0) {
+        return;
+    }
+    removeLanguageVoice(selected[0].value);
+    refreshLanguageVoicesList(doc);
+}
+
+function refreshLanguageVoicesList(doc: Document): void {
+    const listElement = doc.getElementById("langVoices-list") as HTMLSelectElement | null;
+    if (!listElement) {
+        return;
+    }
+
+    const entries = getLanguageVoices();
+    const options = Object.entries(entries)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([langKey, entry]) => {
+            const engineLabel = getString("ttsEngine-engineName", { args: { engine: entry.engine } });
+            const extras: string[] = [];
+            if (entry.language) extras.push(entry.language);
+            if (entry.model) extras.push(entry.model);
+            const suffix = extras.length > 0 ? ` (${extras.join(", ")})` : "";
+            const label = `${langKey} → ${entry.voice} — ${engineLabel}${suffix}`;
+
+            return ztoolkit.UI.createElement(
+                doc,
+                "option",
+                {
+                    properties: { textContent: label },
+                    attributes: { value: langKey },
+                }
+            );
+        });
+
+    listElement.replaceChildren(...options);
 }
 
 export {

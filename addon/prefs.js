@@ -45,3 +45,5 @@ pref("__prefsPrefix__.subs.removeURLs", false)
 pref("__prefsPrefix__.subs.fixGreekLetters", false)
 pref("__prefsPrefix__.subs.customSubs", "")
 pref("__prefsPrefix__.favouritesList", "[]");
+pref("__prefsPrefix__.autoLanguage.enabled", true);
+pref("__prefsPrefix__.languageVoices", "{}");

@@ -1,6 +1,7 @@
 import { getPref, setPref } from "../utils/prefs";
 import { notifyGeneric } from "../utils/notify";
 import { getString } from "../utils/locale";
+import type { SpeechVoiceOverride } from "./index";
 
 // Get AbortController from window object (not available in global scope in Firefox 115/Zotero 7)
 const AbortController = window.AbortController;
@@ -370,6 +371,7 @@ class OpenAISynthesizer {
     private textSplitter: TextSectionSplitter;
     private isStopped: boolean = false;
     private activeAbortControllers = new Set<AbortController>();
+    private currentOverride?: SpeechVoiceOverride;
     private activeSessionId = 0;
     private waitingForPrefetch = false;
     private pendingBlobUrl: string | null = null;
@@ -393,9 +395,10 @@ class OpenAISynthesizer {
         this.audioPlayer.setOnCompleteCallback(() => this.onAudioComplete());
     }
 
-    public async speak(text: string): Promise<void> {
+    public async speak(text: string, voiceOverride?: SpeechVoiceOverride): Promise<void> {
         this.invalidateActiveSession();
         const sessionId = this.activeSessionId;
+        this.currentOverride = voiceOverride;
         // Stop any previous playback
         if (this.audioPlayer) {
             this.audioPlayer.stop();
@@ -411,8 +414,8 @@ class OpenAISynthesizer {
         this.cachePlaybackActive = false;
 
         // Check if we have this text cached
-        const voice = getPref("openai.voice") as OpenAIVoice || "alloy";
-        const model = getPref("openai.model") as OpenAIModel || "tts-1";
+        const voice = (voiceOverride?.voice || getPref("openai.voice") as string || "alloy") as OpenAIVoice;
+        const model = (voiceOverride?.model || getPref("openai.model") as string || "tts-1") as OpenAIModel;
         
         if (this.sessionCache?.complete &&
             this.sessionCache.text === text && 
@@ -636,8 +639,8 @@ class OpenAISynthesizer {
     private async synthesizeToBlob(sectionText: string, sessionId = this.activeSessionId): Promise<Blob> {
         // Validate configuration
         const { apiKey } = getOpenAIConfig();
-        const voice = getPref("openai.voice") as OpenAIVoice || "alloy";
-        const model = getPref("openai.model") as OpenAIModel || "tts-1";
+        const voice = (this.currentOverride?.voice || getPref("openai.voice") as string || "alloy") as OpenAIVoice;
+        const model = (this.currentOverride?.model || getPref("openai.model") as string || "tts-1") as OpenAIModel;
 
         if (!apiKey) {
             throw new Error(ErrorCodes.CONFIG_INCOMPLETE);
@@ -837,10 +840,10 @@ function getOpenAIConfig(): { apiKey: string } {
 }
 
 // Exported functions matching webSpeech.ts pattern
-function speak(text: string): void {
+function speak(text: string, voiceOverride?: SpeechVoiceOverride): void {
     const synth = getSynthesizer();
 
-    synth.speak(text).catch((error) => {
+    synth.speak(text, voiceOverride).catch((error) => {
         // Log the full error for debugging
         ztoolkit.log(`OpenAI TTS error (full): ${JSON.stringify(error)}`);
         ztoolkit.log(`OpenAI TTS error.message: ${error?.message}`);

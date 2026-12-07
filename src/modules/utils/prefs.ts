@@ -28,4 +28,12 @@ export function setDefaultPrefs() {
     if (!getPref("ignoreAnnotations.color")) {
         setPref("ignoreAnnotations.color", "#aaaaaa")  // grey
     }
+
+    if (getPref("autoLanguage.enabled") === undefined) {
+        setPref("autoLanguage.enabled", true)
+    }
+
+    if (getPref("languageVoices") === undefined) {
+        setPref("languageVoices", "{}")
+    }
 }

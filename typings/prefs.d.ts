@@ -54,6 +54,8 @@ declare namespace _ZoteroTypes {
       "subs.fixGreekLetters": boolean;
       "subs.customSubs": string;
       "favouritesList": string;
+      "autoLanguage.enabled": boolean;
+      "languageVoices": string;
     };
   }
 }

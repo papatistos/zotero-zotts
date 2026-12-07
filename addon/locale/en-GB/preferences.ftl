@@ -201,3 +201,23 @@ pref-faves-addVoice = Add current voice to favourites
 pref-faves-list = Favourites list
 
 pref-faves-removeVoice = Remove selected voice
+
+# --- Preferred voices by language
+pref-sect-languageVoices = Preferred voices by language
+
+pref-langVoices-p1 =
+    Assign a preferred voice for each language (for example, en, en-GB, de, sv).
+    When enabled, ZoTTS checks the item's Zotero Language field and automatically uses the matching voice.
+
+pref-langVoices-enable = Automatically choose voice from item's Language field
+
+pref-langVoices-language = Language code or name
+
+pref-langVoices-placeholder =
+    .placeholder = e.g. en, en-GB, de, sv, German
+
+pref-langVoices-setVoice = Set current voice for language
+
+pref-langVoices-list = Saved language voices
+
+pref-langVoices-removeVoice = Remove selected language voice

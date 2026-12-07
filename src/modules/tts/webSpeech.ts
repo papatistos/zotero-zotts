@@ -1,14 +1,18 @@
 import { getPref, setPref } from "../utils/prefs"
 import { retryUntilAsync, waitUtilAsync } from "../utils/wait";
+import type { SpeechVoiceOverride } from "./index";
 
 let speechSessionId = 0;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let currentVoiceOverride: string | undefined;
 
-function speak(text: string) {
+function speak(text: string, voiceOverride?: SpeechVoiceOverride) {
     // cancel is safe to call even when not speaking
     if (getPref("newItemBehaviour") === "cancel") {
         stop()
     }
+
+    currentVoiceOverride = voiceOverride?.voice?.trim() || undefined;
 
     if (Zotero.isMac || Zotero.isWin) {
         speakInternal(text)
@@ -50,6 +54,7 @@ function speak(text: string) {
 function stop() {
     speechSessionId++;
     activeUtterance = null;
+    currentVoiceOverride = undefined;
     addon.data.tts.state = "idle"
     if (Zotero.isLinux) {
         // clear queue to prevent playing in the future
@@ -207,7 +212,7 @@ function speakInternal(text: string) {
     utt.pitch = (getPref("webSpeech.pitch") as number)/100
     utt.rate = (getPref("webSpeech.rate") as number)/100
     utt.volume = (getPref("webSpeech.volume") as number)/100
-    utt.voice = getVoice(getPref("webSpeech.voice") as string)
+    utt.voice = getVoice(currentVoiceOverride || (getPref("webSpeech.voice") as string))
 
     // manage reflecting state into addon
     let settled = false;

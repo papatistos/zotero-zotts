@@ -40,7 +40,7 @@ export function registerReaderListeners() {
                 listeners: [
                     {
                         type: "click",
-                        listener: (e) => {addon.hooks.onSpeak(getSelectedText(reader))}
+                        listener: (e) => {addon.hooks.onSpeak(getSelectedText(reader), { reader })}
                     }
                 ],
                 styles: {
@@ -80,7 +80,7 @@ export function registerReaderListeners() {
                     {
                         type: "click",
                         listener: async (e) => {
-                            addon.hooks.onSpeak(await getSelectedTextToEnd(reader, params.annotation))
+                            addon.hooks.onSpeak(await getSelectedTextToEnd(reader, params.annotation), { reader })
                         }
                     }
                 ],
@@ -136,7 +136,7 @@ export function registerReaderListeners() {
                                 {
                                     type: "click",
                                     listener: (e) => {
-                                        addon.hooks.onSpeak(params.annotation.text)
+                                        addon.hooks.onSpeak(params.annotation.text, { reader })
                                     }
                                 }
                             ],
@@ -177,7 +177,7 @@ export function registerReaderListeners() {
                                 {
                                     type: "click",
                                     listener: (e) => {
-                                        addon.hooks.onSpeak(params.annotation.comment as string)
+                                        addon.hooks.onSpeak(params.annotation.comment as string, { reader })
                                     }
                                 }
                             ],

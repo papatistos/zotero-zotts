@@ -16,7 +16,7 @@ export function registerMenu(win: Window = Zotero.getMainWindow()): () => void {
         item.addEventListener("command", () => {
             const selected = (win as _ZoteroTypes.MainWindow).ZoteroPane.getSelectedItems(true)
             const selectedItem = Zotero.Items.get(selected[0])
-            addon.hooks.onSpeak(selectedItem.getField(field) as string)
+            addon.hooks.onSpeak(selectedItem.getField(field) as string, { item: selectedItem })
         })
         popup.appendChild(item)
         nodes.push(item)

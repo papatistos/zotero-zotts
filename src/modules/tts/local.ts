@@ -11,6 +11,7 @@
 import { getPref, setPref } from "../utils/prefs";
 import { notifyGeneric } from "../utils/notify";
 import { getString } from "../utils/locale";
+import type { SpeechVoiceOverride } from "./index";
 
 // Error codes for Local TTS
 const ErrorCodes = {
@@ -318,6 +319,7 @@ class LocalSynthesizer {
     private textSplitter: TextSectionSplitter;
     private isStopped: boolean = false;
     private activeAbortControllers = new Set<AbortController>();
+    private currentOverride?: SpeechVoiceOverride;
     private activeSessionId = 0;
     private waitingForPrefetch = false;
     
@@ -338,9 +340,10 @@ class LocalSynthesizer {
         this.audioPlayer.setOnCompleteCallback(() => this.onAudioComplete());
     }
 
-    public async speak(text: string): Promise<void> {
+    public async speak(text: string, voiceOverride?: SpeechVoiceOverride): Promise<void> {
         this.invalidateActiveSession();
         const sessionId = this.activeSessionId;
+        this.currentOverride = voiceOverride;
         this.audioPlayer.stop();
         this.clearQueue();
         
@@ -349,7 +352,7 @@ class LocalSynthesizer {
         this.nextSectionIndex = 0;
         this.cachePlaybackActive = false;
 
-        const voice = getPref("local.voice") as string || "bm_fable";
+        const voice = voiceOverride?.voice || getPref("local.voice") as string || "bm_fable";
         
         // Check cache
         if (this.sessionCache?.complete && this.sessionCache?.text === text && this.sessionCache?.voice === voice) {
@@ -462,8 +465,9 @@ class LocalSynthesizer {
     }
 
     private async synthesizeToBlob(sectionText: string, sessionId = this.activeSessionId): Promise<Blob> {
-        const { apiUrl } = getLocalConfig();
-        const voice = getPref("local.voice") as string || "bm_fable";
+        const apiUrl = (this.currentOverride?.apiUrl || getLocalConfig().apiUrl).trim();
+        const voice = this.currentOverride?.voice || getPref("local.voice") as string || "bm_fable";
+        const model = this.currentOverride?.model || (getPref("local.model") as string) || "model";
 
         if (!apiUrl) {
             throw new Error(ErrorCodes.CONFIG_INCOMPLETE);
@@ -484,7 +488,7 @@ class LocalSynthesizer {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    model: (getPref("local.model") as string) || "model",
+                    model: model,
                     input: sectionText,
                     voice: voice,
                     response_format: "mp3",
@@ -622,8 +626,8 @@ function getSynthesizer(): LocalSynthesizer {
     return synthesizer;
 }
 
-function speak(text: string): void {
-    getSynthesizer().speak(text).catch((error) => {
+function speak(text: string, voiceOverride?: SpeechVoiceOverride): void {
+    getSynthesizer().speak(text, voiceOverride).catch((error) => {
         ztoolkit.log(`Local TTS error: ${error?.message}`);
 
         let errorKey = "other";

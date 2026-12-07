@@ -10,6 +10,7 @@ import { getPref, setPref } from "../utils/prefs";
 import { notifyGeneric } from "../utils/notify";
 import { getString } from "../utils/locale";
 import { playQueuedSpeechCue } from "../utils/audioCue";
+import type { SpeechVoiceOverride } from "./index";
 
 // Error codes for Kokoro TTS
 const ErrorCodes = {
@@ -415,6 +416,7 @@ class KokoroSynthesizer {
     private textSplitter: TextSectionSplitter;
     private isStopped: boolean = false;
     private activeAbortControllers: Set<AbortController> = new Set();
+    private currentOverride?: SpeechVoiceOverride;
     private activeSessionId: number = 0;
 
     private audioQueue: QueuedAudio[] = [];
@@ -435,8 +437,9 @@ class KokoroSynthesizer {
         this.audioPlayer.setOnCompleteCallback(() => this.onAudioComplete());
     }
 
-    public async speak(text: string): Promise<void> {
+    public async speak(text: string, voiceOverride?: SpeechVoiceOverride): Promise<void> {
         this.invalidateActiveSession();
+        this.currentOverride = voiceOverride;
         this.audioPlayer.stop();
         this.clearQueue();
 
@@ -446,10 +449,10 @@ class KokoroSynthesizer {
         this.cachePlaybackActive = false;
         this.waitingForPrefetch = false;
 
-        const { apiUrl } = getKokoroConfig();
-        const model = (getPref("kokoro.model") as string) || "model";
+        const apiUrl = (voiceOverride?.apiUrl || getKokoroConfig().apiUrl).trim();
+        const model = voiceOverride?.model || (getPref("kokoro.model") as string) || "model";
         const rate = (getPref("kokoro.rate") as number) || 100;
-        const voice = getPref("kokoro.voice") as string || "";
+        const voice = voiceOverride?.voice || getPref("kokoro.voice") as string || "";
         const sessionId = this.activeSessionId;
 
         // Check cache
@@ -639,8 +642,9 @@ class KokoroSynthesizer {
     }
 
     private async synthesizeToBlob(sectionText: string, sessionId: number): Promise<Blob> {
-        const { apiUrl } = getKokoroConfig();
-        const voice = getPref("kokoro.voice") as string || "";
+        const apiUrl = (this.currentOverride?.apiUrl || getKokoroConfig().apiUrl).trim();
+        const voice = this.currentOverride?.voice || getPref("kokoro.voice") as string || "";
+        const model = this.currentOverride?.model || (getPref("kokoro.model") as string) || "model";
 
         if (!apiUrl) {
             throw new Error(ErrorCodes.CONFIG_INCOMPLETE);
@@ -660,7 +664,7 @@ class KokoroSynthesizer {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    model: (getPref("kokoro.model") as string) || "model",
+                    model: model,
                     input: sectionText,
                     voice: voice,
                     response_format: "wav",
@@ -811,8 +815,8 @@ function getSynthesizer(): KokoroSynthesizer {
     return synthesizer;
 }
 
-function speak(text: string): void {
-    getSynthesizer().speak(text).catch((error) => {
+function speak(text: string, voiceOverride?: SpeechVoiceOverride): void {
+    getSynthesizer().speak(text, voiceOverride).catch((error) => {
         ztoolkit.log(`Kokoro TTS error: ${error?.message}`);
 
         let errorKey = "other";

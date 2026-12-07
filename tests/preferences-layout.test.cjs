@@ -75,7 +75,7 @@ test('the preferences registration loads scoped disclosure styling', () => {
     let registered;
     const hooks = load('src/modules/prefsWindow.ts', {
         '../../package.json': require('../package.json'), './utils/locale': {},
-        './utils/prefs': {}, './favourites': {},
+        './utils/prefs': {}, './favourites': {}, './languageVoices': {},
     }, {
         rootURI: 'chrome://zotts/',
         Zotero: {PreferencePanes: {register(options) {registered = options; return Promise.resolve();}}},
@@ -110,6 +110,13 @@ test('load and substitution refresh initialize attached controls while every dis
     const hooks = load('src/modules/prefsWindow.ts', {
         '../../package.json': require('../package.json'), './utils/locale': {getString: () => 'Test sentence'},
         './utils/prefs': prefs(values), './favourites': {},
+        './languageVoices': {
+            findPreferredVoiceForEngineLanguage: () => null,
+            getLanguageVoices: () => ({}),
+            removeLanguageVoice() {},
+            setLanguageVoice: () => null,
+            suggestLanguageForCurrentEngine: () => '',
+        },
     }, {
         setTimeout: fn => fn(), Zotero: {isMac: true}, ztoolkit: {log() {}},
         addon: {data: {tts: {engines: {webSpeech: {status: 'ready', extras: {populateVoiceList(received) {

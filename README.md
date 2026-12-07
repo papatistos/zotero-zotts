@@ -71,6 +71,7 @@ On each annotation there are also buttons to speak the annotated text, and the c
 The settings sections are collapsible and start expanded. Favourites is the first section, followed by Substitutions & omissions.
 
 - Favourites save speech presets with an engine, voice and related settings. Cloud API keys are not saved in favourites. You can create presets for different languages and cycle between presets with `Ctrl/Cmd + Shift + Q`.
+- Preferred voices by language (inside Favourites) lets you assign a preferred engine and voice for each language (e.g. `en`, `en-GB`, `de`, `sv`). When enabled, ZoTTS reads the item's Zotero `Language` field (including from an attachment's parent item) and automatically selects the matching voice, falling back to your default voice if no match is configured.
 - Substitutions & omissions lets you replace text before speaking it, using plain text or regular expressions. Its "Per document ommissions" subsection lets you omit text marked with annotations of a chosen colour, such as page numbers in headers or footers.
 - Queueing settings let you choose whether a new speech request joins the queue or cancels the current speech.
 - Voice settings let you choose System Voices, Azure TTS, Google Cloud Text-to-Speech, OpenAI TTS, the Local OpenAI-compatible engine or the dedicated Kokoro engine. System Voices uses your computer's installed voices without requiring a cloud TTS service. Rate, pitch and volume controls are available where the engine supports them.

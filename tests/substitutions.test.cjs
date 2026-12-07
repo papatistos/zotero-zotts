@@ -6,7 +6,7 @@ const {load, prefs, root} = require("./helpers.cjs");
 function setup(values = {}) {
     return load("src/modules/prefsWindow.ts", {
         "../../package.json": require("../package.json"), "./utils/locale": {getString: () => "invalid"},
-        "./utils/prefs": prefs(values), "./favourites": {},
+        "./utils/prefs": prefs(values), "./favourites": {}, "./languageVoices": {},
     }, {setTimeout: fn => fn()});
 }
 test("malformed regex is rejected and never reaches preprocessing", () => {

@@ -2,6 +2,7 @@ import { getPref, setPref } from "../utils/prefs";
 import { notifyGeneric } from "../utils/notify";
 import { getString } from "../utils/locale";
 import { PcmStreamPlayer } from "../utils/pcmPlayer";
+import type { SpeechVoiceOverride } from "./index";
 
 // Azure Voice API response type
 interface AzureVoice {
@@ -115,6 +116,7 @@ class AzureStreamingSynthesizer {
     private isStopped: boolean = false;
     private turnStartResolve: (() => void) | null = null;
     private turnStartReject: ((reason?: unknown) => void) | null = null;
+    private currentOverride?: SpeechVoiceOverride;
 
     constructor() {
         this.audioPlayer = new PcmStreamPlayer("azure");
@@ -196,7 +198,7 @@ class AzureStreamingSynthesizer {
         });
     }
 
-    public async speak(text: string): Promise<void> {
+    public async speak(text: string, voiceOverride?: SpeechVoiceOverride): Promise<void> {
         // Stop any previous playback
         if (this.audioPlayer) {
             this.audioPlayer.stop();
@@ -205,6 +207,7 @@ class AzureStreamingSynthesizer {
         // Initialize text section splitting
         this.textSplitter.initialize(text);
         this.isStopped = false;
+        this.currentOverride = voiceOverride;
 
         // Get first section
         const firstSection = this.textSplitter.getNextSection();
@@ -225,9 +228,9 @@ class AzureStreamingSynthesizer {
             return;
         }
 
-        // Read configuration from preferences
-        const languageId = (getPref("azure.language") as string || "").trim();
-        const voiceName = (getPref("azure.voice") as string || "").trim();
+        // Read configuration from preferences (or per-language override)
+        const languageId = (this.currentOverride?.language ?? getPref("azure.language") as string ?? "").trim();
+        const voiceName = (this.currentOverride?.voice ?? getPref("azure.voice") as string ?? "").trim();
         // The preload setting was sized for Opus at ~3 KB per second of speech;
         // PCM needs 48 KB per second, so keep the same duration of preloaded audio
         const minSegmentSizeKB = getPref("azure.minSegmentSize") as number || 8;
@@ -327,6 +330,7 @@ class AzureStreamingSynthesizer {
         }
 
         this.textSplitter.reset();
+        this.currentOverride = undefined;
         this.audioPlayer.stop();
         // Close the socket so audio still arriving for this request cannot leak into the next one
         this.disconnect();
@@ -622,10 +626,10 @@ function getAzureConfig(): { key: string; region: string } {
 }
 
 // Exported functions matching webSpeech.ts pattern
-function speak(text: string): void {
+function speak(text: string, voiceOverride?: SpeechVoiceOverride): void {
     const synth = getSynthesizer();
 
-    synth.speak(text).catch((error) => {
+    synth.speak(text, voiceOverride).catch((error) => {
         ztoolkit.log(`Azure TTS error: ${error}`);
 
         let errorKey = "other";

@@ -39,7 +39,7 @@ function harness(values = {}) {
         '../utils/locale': {getString: (id, opts) => opts?.args?.cause ?? id},
     };
     const window = {AudioContext, AbortController, atob: s => Buffer.from(s, 'base64').toString('binary')};
-    const globals = {window, addon, ztoolkit: {log() {}}, setTimeout, Components: undefined,
+    const globals = {window, addon, ztoolkit: {log() {}}, setTimeout: (fn) => { fn(); return 0; }, clearTimeout() {}, Components: undefined,
         fetch(url, options) {
             let resolve, reject;
             const promise = new Promise((a, b) => {resolve = a; reject = b;});
@@ -49,9 +49,9 @@ function harness(values = {}) {
         }};
     const player = load('src/modules/utils/pcmPlayer.ts', {'./prefs': preferences, './notify': utils['../utils/notify'], './locale': utils['../utils/locale']}, globals);
     const mod = load('src/modules/tts/google.ts', {...utils, '../utils/pcmPlayer': player}, globals,
-        'exports.splitSections = splitSections; exports.extractWavPcm = extractWavPcm; exports.speakingRateFor = speakingRateFor;');
+        'exports.splitSections = splitSections; exports.extractWavPcm = extractWavPcm; exports.speakingRateFor = speakingRateFor; exports.utf8ByteLength = utf8ByteLength;');
     const respond = (i, samples) => requests[i].resolve({ok: true, json: async () => ({audioContent: wav(samples).toString('base64')})});
-    const fail = (i, status) => requests[i].resolve({ok: false, status, statusText: 'err', text: async () => 'denied'});
+    const fail = (i, status, body = 'denied') => requests[i].resolve({ok: false, status, statusText: 'err', headers: {get: () => null}, text: async () => body});
     return {mod, requests, notices, contexts, addon, respond, fail};
 }
 
@@ -162,4 +162,82 @@ test('google lists languages and voices from the voices API', async () => {
     assert.equal(result.success, true);
     assert.deepEqual(Array.from(h.mod.extractLanguages(result.voices)), ['de-DE', 'en-GB']);
     assert.deepEqual(Array.from(h.mod.filterVoicesByLanguage(result.voices, 'en-GB')), ['en-GB-Chirp3-HD-Charon', 'en-GB-Neural2-A']);
+});
+
+test('google caps Chirp 3 HD sections under the per-sentence UTF-8 byte limit even without periods', () => {
+    const {mod} = harness();
+    const germanNoPeriods = 'Dies ist ein längerer deutscher Abschnitt über Fußnoten, Überschriften und Tabellen; '.repeat(30);
+    const sections = mod.splitSections(germanNoPeriods, 'de-DE-Chirp3-HD-Orus');
+    assert.equal(sections.join(''), germanNoPeriods);
+    assert.ok(sections.length >= 4);
+    for (const section of sections) {
+        assert.ok(Buffer.byteLength(section, 'utf8') <= 750, `section was ${Buffer.byteLength(section, 'utf8')} bytes`);
+    }
+});
+
+test('google filters out bare Gemini-TTS voices that require a model name', () => {
+    const {mod} = harness();
+    const voices = [
+        {name: 'Orus', languageCodes: ['en-US']},
+        {name: 'Zephyr', languageCodes: ['en-US']},
+        {name: 'en-US-Chirp3-HD-Orus', languageCodes: ['en-US']},
+        {name: 'OnlyBare', languageCodes: ['xx-XX']},
+    ];
+    assert.deepEqual(Array.from(mod.extractLanguages(voices)), ['en-US']);
+    assert.deepEqual(Array.from(mod.filterVoicesByLanguage(voices, 'en-US')), ['en-US-Chirp3-HD-Orus']);
+});
+
+test('google bisects and retries a section rejected as too long', async () => {
+    const h = harness({'google.language': 'de-DE', 'google.voice': 'de-DE-Chirp3-HD-Orus'});
+    const longClause = 'Erster Teil eines sehr langen Satzes ohne Punkt, ' + 'zweiter Teil eines sehr langen Satzes ohne Punkt';
+    h.mod.speak(longClause);
+    await tick();
+    assert.equal(h.requests.length, 1);
+    h.fail(0, 400, JSON.stringify({error: {code: 400, message: 'This request contains sentences that are too long.'}}));
+    await tick();
+    assert.equal(h.requests.length, 2, 'left half is requested after bisection');
+    h.respond(1, [100, 200]);
+    await tick();
+    assert.equal(h.requests.length, 3, 'right half is requested after left half succeeds');
+    h.respond(2, [300, 400]);
+    await tick();
+    assert.equal(h.notices.length, 0);
+    assert.equal(h.requests[1].body.input.text + h.requests[2].body.input.text, longClause);
+});
+
+test('google retries transient 503 and 429 errors before failing', async () => {
+    const h = harness();
+    h.mod.speak('Retry this sentence.');
+    await tick();
+    assert.equal(h.requests.length, 1);
+    h.fail(0, 503, JSON.stringify({error: {message: 'Service unavailable'}}));
+    await tick();
+    assert.equal(h.requests.length, 2);
+    h.fail(1, 429, JSON.stringify({error: {message: 'Quota exceeded'}}));
+    await tick();
+    assert.equal(h.requests.length, 3);
+    h.respond(2, [1, 2, 3]);
+    await tick();
+    assert.equal(h.notices.length, 0);
+    assert.equal(h.contexts[0].sources.length, 1);
+});
+
+test('google includes parsed Google API error details in error notifications', async () => {
+    const h = harness();
+    h.mod.speak('Hello there.');
+    await tick();
+    h.fail(0, 400, JSON.stringify({error: {code: 400, message: 'This voice requires a model name to be specified.'}}));
+    await tick();
+    assert.equal(h.notices.at(-1)[1], 'api-error');
+    assert.equal(h.notices.at(-1)[2], 'This voice requires a model name to be specified.');
+});
+
+test('google honors per-utterance voice overrides without modifying preferences', async () => {
+    const values = {'google.language': 'de-DE', 'google.voice': 'de-DE-Chirp3-HD-Orus'};
+    const h = harness(values);
+    h.mod.speak('Hello world.', {language: 'en-GB', voice: 'en-GB-Chirp3-HD-Charon'});
+    await tick();
+    assert.deepEqual(h.requests[0].body.voice, {languageCode: 'en-GB', name: 'en-GB-Chirp3-HD-Charon'});
+    assert.equal(values['google.language'], 'de-DE');
+    assert.equal(values['google.voice'], 'de-DE-Chirp3-HD-Orus');
 });

@@ -234,13 +234,24 @@ async function initEngines(addon: Addon) {
     }
 }
 
-function checkStatus() {
+function checkEngineStatus(engineName: string = addon.data.tts.current) {
     return addon.data.tts.status === "ready"
-      && addon.data.tts.engines[addon.data.tts.current].status === "ready"
+      && addon.data.tts.engines[engineName]?.status === "ready"
+}
+
+function checkStatus() {
+    return checkEngineStatus(addon.data.tts.current)
+}
+
+type SpeechVoiceOverride = {
+    voice?: string
+    language?: string
+    model?: string
+    apiUrl?: string
 }
 
 type TTSEngineWithPause = {
-    speak: (t: string) => void
+    speak: (t: string, voiceOverride?: SpeechVoiceOverride) => void
     stop: () => void
     canPause: true
     pause: () => void
@@ -248,7 +259,7 @@ type TTSEngineWithPause = {
 }
 
 type TTSEngineWithoutPause = {
-    speak: (t: string) => void
+    speak: (t: string, voiceOverride?: SpeechVoiceOverride) => void
     stop: () => void
     canPause: false
 }
@@ -267,5 +278,7 @@ type TTSEngine = (TTSEngineWithPause | TTSEngineWithoutPause) & {
 export {
     initEngines,
     checkStatus,
+    checkEngineStatus,
+    SpeechVoiceOverride,
     TTSEngine
 }

@@ -42,6 +42,56 @@
 
     </html:div>
 
+    <vbox class="settings-subsection" id="__addonRef__-language-voices">
+        <label>
+            <html:h3 data-l10n-id="pref-sect-languageVoices"></html:h3>
+        </label>
+
+        <html:p data-l10n-id="pref-langVoices-p1"
+                style="margin-left:20px;">
+        </html:p>
+
+        <hbox>
+            <html:input type="checkbox"
+                        id="__addonRef__-pref-autoLanguage-enabled"
+                        preference="__prefsPrefix__.autoLanguage.enabled"
+            />
+            <html:label for="__addonRef__-pref-autoLanguage-enabled"
+                        data-l10n-id="pref-langVoices-enable"
+            />
+        </hbox>
+
+        <vbox>
+            <html:label data-l10n-id="pref-langVoices-language"
+                        for="langVoices-language">
+            </html:label>
+            <html:input id="langVoices-language"
+                        type="text"
+                        data-l10n-id="pref-langVoices-placeholder"
+            />
+        </vbox>
+
+        <html:button id="langVoices-set-btn"
+                     onclick="Zotero.__addonInstance__.hooks.onPrefsRefresh('langVoices-set', window.document)"
+                     data-l10n-id="pref-langVoices-setVoice"
+                     style="width:100%">
+        </html:button>
+
+        <vbox>
+            <html:label data-l10n-id="pref-langVoices-list"
+                        for="langVoices-list">
+            </html:label>
+            <html:select id="langVoices-list"
+                         size="4">
+            </html:select>
+        </vbox>
+
+        <html:button onclick="Zotero.__addonInstance__.hooks.onPrefsRefresh('langVoices-remove', window.document)"
+                     data-l10n-id="pref-langVoices-removeVoice"
+                     style="width:50%">
+        </html:button>
+    </vbox>
+
 
         </vbox>
     </html:details>
